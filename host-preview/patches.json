@@ -1,0 +1,60 @@
+{
+  "upstream": "f5d3c13b336d0e002cf5079dc3b22d51c22dd738",
+  "files": {
+    "crates/loader/src/lib.rs": {
+      "blob": "b1695284a51e701036ee98e508cf12590581da57",
+      "edits": [
+        {
+          "start": 115,
+          "end": 143,
+          "body": "fn desktop() {\n   #[cfg(all(windows, target_arch = \"x86_64\"))]\n   if env::var_os(\"ZENCORD_NATIVE_PREVIEW\").as_deref() == Some(std::ffi::OsStr::new(\"1\")) {\n      // Intentionally do not run the upstream runtime, native plugins,\n      // access-gate path, update service, or console.\n      let _ = panic::catch_unwind(AssertUnwindSafe(|| {\n         phoenix_runtime_desktop::prepare_zencord_preview()\n      }));\n   }\n}",
+          "first": "fn desktop() {",
+          "last": "}"
+        }
+      ]
+    },
+    "crates/runtime-desktop/src/lib.rs": {
+      "blob": "c41e24ad71cf78dca485a34b40cfd8035f0b15cd",
+      "edits": [
+        {
+          "start": 427,
+          "end": 427,
+          "body": "/// Windows-only ZenCord rendering experiment. No gateway, settings visibility,\n/// Discord transport, staff, or eligibility hooks are installed here.\n#[cfg(all(windows, target_arch = \"x86_64\"))]\npub fn prepare_zencord_preview() -> Result<(), Error> {\n   let image = phoenix_runtime::target()?;\n   let ix = located::LazyIndex::new(&image);\n   if !gpui::locate(&ix) || !gpui::supports_accessories() {\n      return Err(Error::PluginSetup(\"GPUI preview unsupported\".into()));\n   }\n   accessories::install(&image, &ix);\n   if !accessories::zencord_preview_hooked() {\n      return Err(Error::PluginSetup(\"Message row preview unsupported\".into()));\n   }\n   Ok(())\n}\n\n#[expect(clippy::too_many_lines, reason = \"one line per feature, in install order\")]",
+          "first": "#[expect(clippy::too_many_lines, reason = \"one line per feature, in install order\")]",
+          "last": "#[expect(clippy::too_many_lines, reason = \"one line per feature, in install order\")]"
+        }
+      ]
+    },
+    "crates/runtime-desktop/src/accessories.rs": {
+      "blob": "12cb0c9de05662fbd022c61cb622fca9bd807957",
+      "edits": [
+        {
+          "start": 729,
+          "end": 730,
+          "body": "   // ZenCord preview installs only the row-render hook.\n}\n\n#[cfg(all(windows, target_arch = \"x86_64\"))]\npub(crate) fn zencord_preview_hooked() -> bool {\n   ORIG_RENDER_ROW.get().is_some() && WRAPS_ROWS.load(Ordering::Acquire)\n}",
+          "first": "   install_body_tint(image, ix, render_row);",
+          "last": "}"
+        },
+        {
+          "start": 858,
+          "end": 901,
+          "body": "   // The preview never reads the row's message or account data. Forward\n   // original arguments and add only a constant diagnostic presentation.\n   let out = unsafe {\n      orig(sret, row, a2, a3, s0, s1, s2, s3, s4, s5, s6, #[cfg(not(windows))] f0)\n   };\n   if !sret.is_null() && !row.is_null() && WRAPS_ROWS.load(Ordering::Acquire) {\n      let render = unsafe {\n         RenderContext::capture(\n            RENDER_ARGS.get().copied(),\n            &[sret.addr(), row.addr(), a2, a3, s0, s1, s2, s3, s4, s5, s6],\n         )\n      };\n      if !render.app.is_null() {\n         let lines = [gpui::Line {\n            text: \"ZenCord · Native UI preview\".into(),\n            color: None,\n            markup: None,\n         }];\n         gpui::with_app(render.app, || {\n            gpui::wrap_with_accessories(sret, &[], 0, &lines, None);\n         });\n      }\n   }\n   out\n}",
+          "first": "   // SAFETY: only decoded Window and App slots are read from these arguments.",
+          "last": "}"
+        }
+      ]
+    },
+    "crates/inject/src/main.rs": {
+      "blob": "1366983fce45828868d790643039e012ab9e2df7",
+      "edits": [
+        {
+          "start": 811,
+          "end": 919,
+          "body": "   pub fn run() -> misstep::Result<()> {\n      // Explicit opt-in on each launch. No installer, downloader, credential\n      // migration, file replacement, automatic restart or process termination.\n      if !cfg!(target_arch = \"x86_64\") {\n         misstep::bail!(\"ZenCord preview supports Windows x64 only\");\n      }\n      let mut args = env::args_os().skip(1);\n      if args.next().as_deref() != Some(OsStr::new(\"--discord\")) {\n         misstep::bail!(\"Usage: ZenCord-Native-Preview.exe --discord <installed Phoenix folder>\");\n      }\n      let dir = PathBuf::from(args.next().context(\"Specify an existing Phoenix folder\")?);\n      if args.next().is_some() {\n         misstep::bail!(\"Unexpected arguments\");\n      }\n      let app = crate::discord::app_in(&dir).context(\"No Phoenix install found in the specified folder\")?;\n      let exe = phoenix_exe(&app)?;\n      let current = env::current_exe()?;\n      let dll = current.parent().context(\"Launcher has no parent folder\")?\n         .join(\"zencord-preview.dll\").canonicalize()\n         .context(\"Missing local ZenCord preview library\")?;\n      let open = running(&exe);\n      if !open.is_empty() {\n         for (process, _) in open {\n            unsafe { CloseHandle(process) };\n         }\n         misstep::bail!(\"Close Discord normally before launching the preview\");\n      }\n      // This launcher is single-threaded. The child inherits this explicit\n      // preview marker. It is not an access or entitlement override.\n      unsafe { env::set_var(\"ZENCORD_NATIVE_PREVIEW\", \"1\") };\n      launch(&exe, &app, &dll, &[]).context(\"ZenCord preview could not start Phoenix\")\n   }",
+          "first": "   pub fn run() -> misstep::Result<()> {",
+          "last": "   }"
+        }
+      ]
+    }
+  }
+}

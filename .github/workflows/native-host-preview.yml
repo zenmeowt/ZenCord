@@ -1,0 +1,42 @@
+name: Native host source preview
+on:
+  push:
+    branches: [native-host-preview]
+    paths: ['host-preview/**', '.github/workflows/native-host-preview.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: sunbird-tools/sunbird
+          ref: f5d3c13b336d0e002cf5079dc3b22d51c22dd738
+          path: upstream
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Apply reviewed source ranges
+        run: python host-preview/apply.py upstream
+      - name: Inspect changes
+        run: git -C upstream diff --check
+      - name: Record changed source paths
+        run: git -C upstream diff --stat
+      - name: Build Windows x64 native host (no publishing)
+        working-directory: upstream
+        shell: pwsh
+        run: |
+          rustup update stable
+          if ($LASTEXITCODE -ne 0) { throw 'Rust update failed' }
+          cargo +stable build --locked --release -p phoenix-loader -p phoenix-inject
+          if ($LASTEXITCODE -ne 0) { throw 'Native compile failed' }
+          if (!(Test-Path target/release/phoenix.dll) -or !(Test-Path target/release/phoenix-inject.exe)) { throw 'Missing binaries' }
+          Get-FileHash target/release/phoenix.dll,target/release/phoenix-inject.exe -Algorithm SHA256
+      # No executable upload or publication: live host verification remains required.
