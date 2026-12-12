@@ -1,0 +1,54 @@
+name: Experimental build
+on:
+  push:
+    branches: [main]
+    tags: ['v*-experimental.*']
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the version in package.json as an experimental prerelease
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm test
+      - run: npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zencord-${{ matrix.os }}
+          path: dist/
+  release:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main' || github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm run build
+      - name: Publish experimental prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF_NAME: ${{ github.ref_name }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          TAG="v$(node -p 'require("./package.json").version')"
+          if [[ "$TAG" != v*-experimental.* ]]; then exit 1; fi
+          if [[ "$EVENT" == push && "$TAG" != "$REF_NAME" ]]; then exit 1; fi
+          gh release create "$TAG" dist/*.js dist/manager.html dist/SHA256SUMS.txt dist/LICENSE --target "$GITHUB_SHA" --prerelease --title "ZenCord $TAG" --notes-file RELEASE.md
