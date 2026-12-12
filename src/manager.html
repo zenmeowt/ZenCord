@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'"><title>ZenCord — Migration Manager</title>
+<style>
+:root{color-scheme:dark;font:16px system-ui;background:#14151b;color:#e9e9ef}body{max-width:940px;margin:0 auto;padding:32px 20px}h1{margin:0;font-size:2rem}h2{font-size:1.15rem}p{line-height:1.55;color:#bcbcc9}section{border:1px solid #3b3b47;border-radius:12px;padding:18px;margin:20px 0;background:#20212a}label{display:block;margin:12px 0}input,select{max-width:100%;padding:8px;font:inherit}table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:10px 8px;vertical-align:top;border-bottom:1px solid #41414e;overflow-wrap:anywhere}th{color:#b2aaff}small{color:#bcbcc9}.scroll{overflow-x:auto}a{color:#b2aaff}
+</style></head><body><h1>ZenCord</h1><p>Experimental migration manager · local only · no automatic plugin execution.</p>
+<section><label for="file">Select a Vencord settings.json file</label><input type="file" id="file" accept=".json,application/json"><p id="summary" role="status" aria-live="polite">No file selected.</p><label for="filter">Filter</label><select id="filter"><option value="enabled">Enabled plugins</option><option value="all">All entries</option><option value="upstream-candidate">Catalog candidates</option><option value="partial">Partial prototypes</option><option value="unmapped">Unmapped</option><option value="review-required">Needs review</option><option value="infrastructure">Infrastructure</option></select></section>
+<section><h2>Migration plan</h2><p>Install verified candidates manually through Sunbird Settings. This is a report, not an installer. Settings are not transferred. Never share your original configuration.</p><div class="scroll"><table><thead><tr><th>Plugin</th><th>Enabled</th><th>Status</th><th>Target / limitation</th></tr></thead><tbody id="rows"></tbody></table></div></section>
+<script type="module">
+/* MIGRATION_MODULE */
+const file = document.querySelector('#file'), summary = document.querySelector('#summary'), filter = document.querySelector('#filter'), rows = document.querySelector('#rows');
+let report=null, generation=0;
+function draw(){
+ rows.replaceChildren();
+ if(!report)return;
+ for(const row of report.rows){
+  const mode=filter.value;
+  if(mode==='enabled'&&!row.enabled||mode!=='enabled'&&mode!=='all'&&row.status!==mode)continue;
+  const tr=document.createElement('tr');
+  for(const value of [row.name,row.enabled?'Yes':'No',row.status,(row.target?row.target+' — ':'')+row.note]){
+   const td=document.createElement('td');td.textContent=value;tr.append(td);
+  }
+  rows.append(tr);
+ }
+}
+filter.addEventListener('change',draw);
+file.addEventListener('change',async()=>{
+ const ticket=++generation;report=null;draw();
+ const selected=file.files?.[0];
+ if(!selected){summary.textContent='No file selected.';return;}
+ try{
+  if(selected.size>MAX_SETTINGS_BYTES)throw new Error('Settings exceed size limit');
+  const raw=await selected.text();
+  if(ticket!==generation)return;
+  report=parseSettings(raw);
+  summary.textContent=report.total+' entries · '+report.enabled+' enabled · '+report.disabled+' disabled';
+  draw();
+ }catch(error){if(ticket===generation)summary.textContent='Import failed: '+error.message;}
+});
+</script></body></html>

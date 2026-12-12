@@ -1,0 +1,13 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { analyzeSource, classify, auditPlugins } from '../src/audit.mjs';
+test('webpack needs rewrite',()=>assert.equal(classify('Example',analyzeSource('import { find } from "@webpack"; const x={patches:[]};')).status,'native-rewrite-required'));
+test('adapter candidate',()=>{const r=classify('ClearURLs',analyzeSource('export default definePlugin({});'));assert.equal(r.status,'adapter-candidate');assert.match(r.upstreamAlternative,/clear-urls$/);});
+test('unknown not compatible',()=>assert.equal(classify('Unknown',[]).status,'manual-review'));
+test('security signals take precedence',()=>assert.equal(classify('Unknown',analyzeSource('window.fetch("https://example.com")')).status,'security-review-required'));
+test('incomplete scan explicit',()=>assert.equal(classify('Unknown',[],true).status,'incomplete-scan'));
+test('does not execute source and skips oversized files',async()=>{const dir=await mkdtemp(join(tmpdir(),'zencord-'));try{await mkdir(join(dir,'Plugin'));await writeFile(join(dir,'Plugin','index.ts'),'throw Error("never execute"); export default definePlugin({});');await writeFile(join(dir,'Plugin','large.ts'),'x'.repeat(1024*1024+1));await mkdir(join(dir,'node_modules'));await writeFile(join(dir,'node_modules','ignored.js'),'eval("")');const r=await auditPlugins(dir);assert.equal(r.pluginCount,1);assert.equal(r.plugins[0].status,'incomplete-scan');assert.equal(r.warnings.length,1);assert.equal(r.heuristicOnly,true);}finally{await rm(dir,{recursive:true,force:true});}});
+test('rejects missing directory',async()=>assert.rejects(auditPlugins(join(tmpdir(),'missing-zencord-input-8fd2'))));

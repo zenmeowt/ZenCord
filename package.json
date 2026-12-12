@@ -1,0 +1,19 @@
+{
+  "name": "zencord-experimental",
+  "version": "0.1.0-experimental.2",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "zencord-audit": "src/cli.mjs"
+  },
+  "scripts": {
+    "test": "node --test",
+    "build": "node scripts/build.mjs",
+    "audit": "node src/cli.mjs",
+    "migrate": "node src/migrate-cli.mjs"
+  },
+  "license": "MIT"
+}
