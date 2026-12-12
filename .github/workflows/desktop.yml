@@ -1,0 +1,96 @@
+name: Desktop experimental build
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'desktop/**'
+      - 'docs/native-runtime-review.md'
+      - '.github/workflows/desktop.yml'
+  pull_request:
+    paths:
+      - 'desktop/**'
+      - '.github/workflows/desktop.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Test migration core
+        run: dotnet run --project desktop/ZenCord.Tests -c Release
+      - name: Publish self-contained desktop
+        shell: pwsh
+        run: |
+          dotnet publish desktop/ZenCord.App -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -o desktop/out
+          if ($LASTEXITCODE -ne 0) { throw 'Publish failed' }
+          $p = Start-Process -FilePath (Resolve-Path 'desktop/out/ZenCord.exe') -ArgumentList '--self-test' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw 'Portable self-test failed' }
+          Copy-Item LICENSE desktop/out/ZenCord-LICENSE.txt
+          $global = ((dotnet nuget locals global-packages --list) -replace '^global-packages:\s*','').Trim()
+          foreach ($package in @('microsoft.netcore.app.runtime.win-x64','microsoft.windowsdesktop.app.runtime.win-x64','microsoft.netcore.app.host.win-x64')) {
+            $root = Join-Path $global $package
+            if (Test-Path $root) {
+              $pack = Get-ChildItem $root -Directory | Sort-Object Name -Descending | Select-Object -First 1
+              if ($pack) {
+                foreach ($notice in @('LICENSE.TXT','THIRD-PARTY-NOTICES.TXT')) {
+                  $file = Join-Path $pack.FullName $notice
+                  if (Test-Path $file) { Copy-Item $file (Join-Path 'desktop/out' "$package-$notice") }
+                }
+              }
+            }
+          }
+      - name: Compile per-user installer
+        shell: pwsh
+        run: |
+          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6/ISCC.exe'
+          if (!(Test-Path $iscc)) { throw 'Inno Setup 6 not present on runner' }
+          New-Item -ItemType Directory -Force desktop/release | Out-Null
+          $src = (Resolve-Path desktop/out).Path
+          $dest = (Resolve-Path desktop/release).Path
+          & $iscc "/DSourceDir=$src" "/DOutputDir=$dest" desktop/installer/ZenCord.iss
+          if ($LASTEXITCODE -ne 0) { throw 'Installer compilation failed' }
+          Copy-Item desktop/out/ZenCord.exe desktop/release/
+          Copy-Item desktop/out/*.txt desktop/release/
+          $sums = Get-ChildItem desktop/release -File | Sort-Object Name | ForEach-Object { (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant() + '  ' + $_.Name }
+          $sums | Set-Content desktop/release/SHA256SUMS.txt -Encoding utf8NoBOM
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zencord-desktop-x64
+          path: desktop/release/
+          if-no-files-found: error
+  publish:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: desktop-experimental-release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: zencord-desktop-x64
+          path: release
+      - name: Publish prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          VERSION="$(sed -n 's/.*<Version>\(.*\)<\/Version>.*/\1/p' desktop/ZenCord.App/ZenCord.App.csproj)"
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+-experimental\.[0-9]+$ ]]
+          TAG="desktop-v$VERSION"
+          if gh release view "$TAG" --json tagName >/dev/null 2>&1; then exit 0; fi
+          (cd release && sha256sum -c SHA256SUMS.txt)
+          gh release create "$TAG" release/* --target "$GITHUB_SHA" --prerelease --title "ZenCord Desktop $VERSION (Migration Preview)" --notes-file desktop/RELEASE.md

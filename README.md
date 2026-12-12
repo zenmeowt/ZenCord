@@ -1,26 +1,20 @@
 # ZenCord
-**v0.1.0-experimental.2 — research preview.** Unofficial Vencord-to-Phoenix migration toolkit for a separately installed Sunbird host. Not an independent native client mod, not a Vencord runtime, and not tested against live Discord. Client mods may violate Discord terms.
+**Experimental Vencord-to-Discord Phoenix migration research.** Unofficial; not affiliated with Discord, Vencord or Sunbird.
 
-## Getting started
-Node.js 22+, no dependencies.
+## Standalone Windows desktop preview
+[ZenCord Desktop](desktop/README.md) is a native Windows x64 migration application with a per-user installer and portable executable. It requires no Sunbird, Node.js, browser, or separately installed .NET runtime. It imports Vencord settings locally, filters compatibility statuses, and exports a sanitized report. **It does not attach to Discord or execute plugins.** Download the Desktop prerelease from [Releases](https://github.com/zenmeowt/ZenCord/releases) when the build succeeds.
+
+The proposed independent in-client runtime remains a separate milestone. [Native runtime review](docs/native-runtime-review.md) documents upstream access, credential, update and security blockers. We will not distribute an unverified client loader as if it were a working Vencord replacement.
+
+## Original research toolkit (v0.1.0-experimental.2)
+Node.js 22+, no npm dependencies.
 ```sh
 npm test
 npm run build
 npm run migrate -- /path/to/settings.json
 npm run audit -- /path/to/Vencord/src/plugins --json
 ```
-Open dist/manager.html in a browser. Select your Vencord settings locally; nothing is uploaded, executed, or persisted. The manager lists enabled entries, marks infrastructure separately, and recommends catalog plugins for manual installation in Settings → Sunbird. Names in the upstream catalog were checked against its public repository; functionality and availability on your exact host build remain unverified. No settings are automatically transferred or plugins automatically activated.
+Open dist/manager.html locally. The static auditor reports dependency signals; no execution or automatic migration. The prior Sunbird-hosted plugin prototypes (reading time and attachment actions) remain available and require a separately installed Sunbird host. They are not bundled in Desktop. They are tested with simulated APIs only.
 
-## Plugin prototypes
-- zencord-reading-time.js: local reading-time accessory, disabled by default.
-- zencord-attachment-actions.js: opens a single non-spoiler, non-ephemeral Discord CDN attachment in the browser on explicit user selection. Does not force a download. Partial DirectFileDownload replacement.
-Both use documented high-level Sunbird UI APIs without gateway/session/network permissions. Built as individual JavaScript files; inspect them and install via Sunbird's local plugin manager if you choose. No native binary patches or access to credentials. Exact host behavior is untested.
-
-## Compatibility
-The migration planner classifies source settings, not executable code. The original static source auditor detects common Webpack, DOM, React, Electron and network patterns; heuristic results never imply safe execution. Native adapter currently covers only high-level message actions/accessories. Unsupported plugins remain manual research tasks. No premium bypass, hidden-access changes or message retention are implemented. Do not upload your settings or logs to issues.
-
-## Upstream
-[Vencord](https://github.com/Vendicated/Vencord) GPL-3.0-or-later; [Sunbird](https://github.com/sunbird-tools/sunbird) EUPL-1.2. Reference and separate host only; no upstream source bundled. ZenCord original code is MIT. No affiliation with Discord or upstream projects.
-
-## Release
-Build on Windows and Linux with GitHub Actions. Use the manual release workflow for experimental prereleases once tests pass. See RELEASE.md. No native installer, automatic updater or Vencord plugin execution yet.
+## License
+Original ZenCord code: MIT. [Vencord](https://github.com/Vendicated/Vencord), GPL-3.0-or-later, and [Sunbird](https://github.com/sunbird-tools/sunbird), EUPL-1.2, are references; no upstream source or runtime bundled. Client mods may violate Discord's terms.
