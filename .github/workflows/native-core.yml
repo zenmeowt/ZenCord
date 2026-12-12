@@ -1,0 +1,26 @@
+name: Native core checks
+on:
+  push:
+    branches: [main]
+    paths: ['native/**', '.github/workflows/native-core.yml']
+  pull_request:
+    paths: ['native/**', '.github/workflows/native-core.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    strategy:
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: native
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: rustup show
+      - run: cargo test --locked
+      - run: cargo build --release --locked
